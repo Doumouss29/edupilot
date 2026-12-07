@@ -3823,9 +3823,11 @@ def planning_exam_create():
             return redirect(url_for('planning'))
         cur=c.execute("""INSERT INTO planning_exams
             (school_id,course_id,teacher_id,title,starts_at,ends_at,room,instructions)
-            VALUES (?,?,?,?,?,?,?,?) RETURNING id""",
+            VALUES (?,?,?,?,?,?,?,?)""",
             (sid,course_id,course['teacher_id'],title,start_txt,end_txt,room,instructions))
-        exam_id=cur.fetchone()['id']
+        exam_id=cur.lastrowid
+        if exam_id is None:
+            raise RuntimeError('Identifiant de l’examen non retourné par la base de données')
     exam=one("""SELECT x.*,co.name course_name FROM planning_exams x
         JOIN courses co ON co.id=x.course_id WHERE x.id=? AND x.school_id=?""",(exam_id,sid))
     try:
