@@ -21,7 +21,19 @@ class ExamPlanningTests(unittest.TestCase):
         project.DB=str(Path(TEMP.name)/(self._testMethodName+'.db'))
         with project.db() as c:
             c.executescript(project.SCHEMA)
+            # Ces colonnes et la file de livraison sont ajoutées par les migrations
+            # de démarrage en production, mais pas par le SCHEMA SQLite minimal.
+            c.execute("ALTER TABLE schools ADD COLUMN planning_mode TEXT NOT NULL DEFAULT 'dynamic'")
+            c.execute("ALTER TABLE lessons ADD COLUMN hidden_from_planning INTEGER NOT NULL DEFAULT 0")
+            c.execute("ALTER TABLE lessons ADD COLUMN series_id TEXT")
             c.execute("ALTER TABLE years ADD COLUMN status TEXT NOT NULL DEFAULT 'active'")
+            c.execute("""CREATE TABLE notification_delivery_queue (
+                id INTEGER PRIMARY KEY,school_id INTEGER,user_id INTEGER,
+                channel TEXT,address TEXT,subject TEXT,message TEXT,href TEXT,
+                status TEXT NOT NULL DEFAULT 'pending',attempts INTEGER NOT NULL DEFAULT 0,
+                claimed_at INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                html_content TEXT)""")
             c.execute("INSERT INTO schools(id,name,slug) VALUES (1,'École Alpha','alpha'),(2,'École Beta','beta')")
             c.execute("INSERT INTO years(id,school_id,label) VALUES (1,1,'2026-2027'),(2,2,'2026-2027')")
             c.execute("INSERT INTO classes(id,school_id,year_id,name) VALUES (1,1,1,'Licence 3'),(2,2,2,'Master 2')")
@@ -66,6 +78,30 @@ class ExamPlanningTests(unittest.TestCase):
             self.assertEqual(events[0]['extendedProps']['eventKind'],'exam')
         self.login(4)
         self.assertEqual(self.client.get('/api/planning').get_json(),[])
+
+
+    def test_create_notifies_students_and_teacher_once(self):
+        self.login(1)
+        response=self.create_exam()
+        self.assertEqual(response.status_code,302)
+        recipients=project.allrows('SELECT user_id,href FROM notifications ORDER BY user_id')
+        self.assertEqual([r['user_id'] for r in recipients],[2,3])
+        self.assertTrue(all(r['href']=='/planning?week=2026-12-14' for r in recipients))
+        emails=project.allrows("""SELECT user_id,status FROM notification_delivery_queue
+            WHERE channel='email' ORDER BY user_id""")
+        self.assertEqual([r['user_id'] for r in emails],[2,3])
+        self.assertTrue(all(r['status']=='pending' for r in emails))
+        pushes=project.allrows("""SELECT user_id FROM notification_delivery_queue
+            WHERE channel='push' ORDER BY user_id""")
+        self.assertEqual([r['user_id'] for r in pushes],[2,3])
+
+    def test_reject_overlapping_exam_without_duplicate_notifications(self):
+        self.login(1)
+        with patch.object(project,'notify',return_value=None) as sender:
+            self.assertEqual(self.create_exam().status_code,302)
+            self.assertEqual(self.create_exam().status_code,302)
+        self.assertEqual(project.one('SELECT COUNT(*) n FROM planning_exams')['n'],1)
+        self.assertEqual(sender.call_count,1)
 
     def test_student_cannot_create_exam(self):
         self.login(3)
