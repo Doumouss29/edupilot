@@ -1053,7 +1053,7 @@ def public_contact_submit():
     topic=request.form.get('contact_topic','').strip()
     message=request.form.get('contact_message','').strip()
     if (not (2<=len(name)<=120) or not (5<=len(email)<=254)
-        or not re.fullmatch(r'[^\\s@]+@[^\\s@]+\\.[^\\s@]+',email)
+        or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email)
         or len(phone)>35 or topic not in
         ('Demande de démonstration','Demande de devis','Assistance','Autre demande')
         or not (10<=len(message)<=2000)):
@@ -1066,12 +1066,12 @@ def public_contact_submit():
         app.logger.warning('Contact EduPilot : adresse de réception non configurée')
         flash('Le formulaire est momentanément indisponible. Contactez-nous sur WhatsApp.','error')
         return redirect(url_for('login',contact='1'))
-    body=('Demande de contact depuis edupilot.ci\\n\\n'
-          'Nom : '+name+'\\n'
-          'E-mail : '+email+'\\n'
-          'Téléphone : '+(phone or 'Non renseigné')+'\\n'
-          'Objet : '+topic+'\\n\\n'
-          'Message :\\n'+message)
+    body=('Demande de contact depuis edupilot.ci\n\n'
+          'Nom : '+name+'\n'
+          'E-mail : '+email+'\n'
+          'Téléphone : '+(phone or 'Non renseigné')+'\n'
+          'Objet : '+topic+'\n\n'
+          'Message :\n'+message)
     # send_brevo_email confirme l'acceptation par Brevo, non la réception finale.
     if send_brevo_email(destination,'EduPilot — '+topic,body):
         flash('Votre demande a été transmise. Nous vous répondrons dès que possible.','success')
