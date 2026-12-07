@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS parent_links(id INTEGER PRIMARY KEY, school_id INTEGE
 CREATE TABLE IF NOT EXISTS courses(id INTEGER PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), class_id INTEGER NOT NULL REFERENCES classes(id), name TEXT NOT NULL, code TEXT NOT NULL, planned_minutes INTEGER NOT NULL DEFAULT 1200, teacher_id INTEGER REFERENCES users(id), coefficient REAL NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS teacher_history(id INTEGER PRIMARY KEY, course_id INTEGER NOT NULL REFERENCES courses(id), teacher_id INTEGER NOT NULL REFERENCES users(id), date_start TEXT NOT NULL, date_end TEXT);
 CREATE TABLE IF NOT EXISTS lessons(id INTEGER PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), course_id INTEGER NOT NULL REFERENCES courses(id), teacher_id INTEGER NOT NULL REFERENCES users(id), starts_at TEXT NOT NULL, ends_at TEXT NOT NULL, room TEXT, status TEXT NOT NULL DEFAULT 'programmee', actual_minutes INTEGER NOT NULL DEFAULT 0, comment TEXT, validated INTEGER NOT NULL DEFAULT 0, planning_shared INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS planning_exams(id INTEGER PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), course_id INTEGER NOT NULL REFERENCES courses(id), teacher_id INTEGER NOT NULL REFERENCES users(id), title TEXT NOT NULL, starts_at TEXT NOT NULL, ends_at TEXT NOT NULL, room TEXT NOT NULL DEFAULT '', instructions TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS attendance(id INTEGER PRIMARY KEY, lesson_id INTEGER NOT NULL REFERENCES lessons(id), student_id INTEGER NOT NULL REFERENCES users(id), status TEXT NOT NULL, UNIQUE(lesson_id,student_id));
 CREATE TABLE IF NOT EXISTS assessments(id INTEGER PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), course_id INTEGER NOT NULL REFERENCES courses(id), title TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'Devoir', due_date TEXT, coefficient REAL NOT NULL DEFAULT 1, max_score REAL NOT NULL DEFAULT 20, description TEXT, published INTEGER NOT NULL DEFAULT 1, attachment_name TEXT, attachment_blob BLOB, attachment_mime TEXT);
 CREATE TABLE IF NOT EXISTS grades(id INTEGER PRIMARY KEY, assessment_id INTEGER NOT NULL REFERENCES assessments(id), student_id INTEGER NOT NULL REFERENCES users(id), value REAL NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, comment TEXT DEFAULT '', UNIQUE(assessment_id,student_id));
@@ -3926,7 +3927,11 @@ def planning():
                            AND l.starts_at < ? AND l.ends_at > ?
                            AND (c.class_id=? OR l.teacher_id=? OR (?<>'' AND l.room=?))
                            LIMIT 1""",(school_id(),end_txt,start_txt,class_id,course['teacher_id'],room,room)).fetchone()
-                if clash:
+                exam_clash=c.execute("""SELECT x.id FROM planning_exams x JOIN courses co ON co.id=x.course_id
+                    WHERE x.school_id=? AND x.starts_at<? AND x.ends_at>?
+                    AND (co.class_id=? OR x.teacher_id=? OR (?<>'' AND x.room=?))
+                    LIMIT 1""",(school_id(),end_txt,start_txt,class_id,course['teacher_id'],room,room)).fetchone()
+                if clash or exam_clash:
                     c.rollback()
                     session['planning_result']={'ok':False,'text':f'Conflit le {dt.strftime("%d/%m/%Y")} : classe, enseignant ou salle déjà occupé(e). Aucune séance créée.'}
                     flash(f'Conflit le {dt.strftime("%d/%m/%Y")} : classe, enseignant ou salle déjà occupé(e). Aucune séance ajoutée.','error')
@@ -4003,6 +4008,14 @@ def assert_lesson_schedule_available(conn,planned,editing_ids):
             if other['id'] in ignored:continue
             if other['class_id']==item['class_id'] or other['teacher_id']==item['teacher_id'] or (item['room'] and item['room']==other['room']):
                 abort(400,'Conflit de planning avec une séance existante')
+    for item in planned:
+        exam_conflict=conn.execute("""SELECT x.id FROM planning_exams x
+            JOIN courses co ON co.id=x.course_id AND co.school_id=x.school_id
+            WHERE x.school_id=? AND x.starts_at<? AND x.ends_at>?
+            AND (co.class_id=? OR x.teacher_id=? OR (?<>'' AND x.room=?))
+            LIMIT 1""",(school_id(),item['end'],item['start'],
+                          item['class_id'],item['teacher_id'],item['room'],item['room'])).fetchone()
+        if exam_conflict:abort(400,'Conflit de planning avec un examen')
     for i,x in enumerate(planned):
         for y in planned[i+1:]:
             if x['start']<y['end'] and x['end']>y['start'] and (x['class_id']==y['class_id'] or x['teacher_id']==y['teacher_id'] or (x['room'] and x['room']==y['room'])):
