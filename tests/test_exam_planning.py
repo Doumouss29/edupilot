@@ -1,0 +1,96 @@
+"""Exam scheduling: tenant isolation, calendar visibility and conflict checks."""
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from werkzeug.security import generate_password_hash
+
+ROOT=Path(__file__).resolve().parents[1]
+TEMP=tempfile.TemporaryDirectory()
+os.environ['DB_ENGINE']='sqlite'
+os.environ['DATABASE_PATH']=str(Path(TEMP.name)/'bootstrap.db')
+os.environ['SECRET_KEY']='exam-planning-test'
+sys.path.insert(0,str(ROOT))
+import app as project
+
+
+class ExamPlanningTests(unittest.TestCase):
+    def setUp(self):
+        project.DB=str(Path(TEMP.name)/(self._testMethodName+'.db'))
+        with project.db() as c:
+            c.executescript(project.SCHEMA)
+            c.execute("ALTER TABLE years ADD COLUMN status TEXT NOT NULL DEFAULT 'active'")
+            c.execute("INSERT INTO schools(id,name,slug) VALUES (1,'École Alpha','alpha'),(2,'École Beta','beta')")
+            c.execute("INSERT INTO years(id,school_id,label) VALUES (1,1,'2026-2027'),(2,2,'2026-2027')")
+            c.execute("INSERT INTO classes(id,school_id,year_id,name) VALUES (1,1,1,'Licence 3'),(2,2,2,'Master 2')")
+            password=generate_password_hash('Password12345')
+            for uid,sid,role in ((1,1,'admin'),(2,1,'enseignant'),(3,1,'etudiant'),(4,2,'etudiant')):
+                c.execute("""INSERT INTO users(id,school_id,name,email,password_hash,role)
+                    VALUES (?,?,?,?,?,?)""",
+                    (uid,sid,'Personne '+str(uid),f'personne{uid}@example.test',password,role))
+            c.execute("INSERT INTO courses(id,school_id,class_id,name,code,teacher_id) VALUES (1,1,1,'SIG','SIG',2)")
+            c.execute("INSERT INTO enrollments(school_id,student_id,class_id,year_id) VALUES (1,3,1,1),(2,4,2,2)")
+        self.client=project.app.test_client()
+
+    def login(self,uid):
+        u=project.one('SELECT * FROM users WHERE id=?',(uid,))
+        with self.client.session_transaction() as sess:
+            sess.clear()
+            sess['uid']=uid
+            sess['auth_stamp']=project.session_auth_stamp(u)
+            sess['csrf']='exam-csrf'
+
+    def create_exam(self):
+        return self.client.post('/planning/exams',data={
+            'csrf':'exam-csrf','course_id':'1','title':'Examen final de SIG',
+            'exam_date':'2026-12-15','start_time':'09:00','duration_hours':'2',
+            'planning_timezone':'Africa/Abidjan','room':'Salle 12',
+            'instructions':'Calculatrice autorisée.'})
+
+    def test_create_and_visibility_for_teacher_and_student(self):
+        self.login(1)
+        with patch.object(project,'notify',return_value=None) as sender:
+            response=self.create_exam()
+        self.assertEqual(response.status_code,302)
+        exam=project.one('SELECT * FROM planning_exams WHERE school_id=1')
+        self.assertEqual(exam['title'],'Examen final de SIG')
+        self.assertEqual(sender.call_count,1)
+        self.assertEqual(set(sender.call_args.args[0]),{2,3})
+        self.assertEqual(sender.call_args.kwargs['defer_external'],True)
+        for uid in (2,3):
+            self.login(uid)
+            events=self.client.get('/api/planning').get_json()
+            self.assertEqual(len(events),1)
+            self.assertEqual(events[0]['extendedProps']['eventKind'],'exam')
+        self.login(4)
+        self.assertEqual(self.client.get('/api/planning').get_json(),[])
+
+    def test_student_cannot_create_exam(self):
+        self.login(3)
+        response=self.create_exam()
+        self.assertEqual(response.status_code,403)
+        self.assertEqual(project.one('SELECT COUNT(*) n FROM planning_exams')['n'],0)
+
+    def test_reject_exam_overlapping_existing_lesson(self):
+        with project.db() as c:
+            c.execute("""INSERT INTO lessons
+                (school_id,course_id,teacher_id,starts_at,ends_at)
+                VALUES (1,1,2,'2026-12-15T08:00','2026-12-15T10:00')""")
+        self.login(1)
+        response=self.create_exam()
+        self.assertEqual(response.status_code,302)
+        self.assertEqual(project.one('SELECT COUNT(*) n FROM planning_exams')['n'],0)
+
+    def test_other_school_cannot_delete_exam(self):
+        self.login(1)
+        with patch.object(project,'notify',return_value=None):
+            self.create_exam()
+        self.login(4)
+        self.assertEqual(self.client.post('/planning/exams/1/delete',data={'csrf':'exam-csrf'}).status_code,403)
+        self.assertEqual(project.one('SELECT COUNT(*) n FROM planning_exams')['n'],1)
+
+
+if __name__=='__main__':
+    unittest.main()
