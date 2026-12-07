@@ -1007,6 +1007,79 @@ def choose_login_school():
     return start_second_factor(u)
 
 
+# Contact commercial public depuis la page de connexion, sans création de compte.
+# Le quota est conservé en base et partagé entre les workers.
+with db() as c:
+    c.execute("""CREATE TABLE IF NOT EXISTS public_contact_rate_limits (
+        key_hash TEXT PRIMARY KEY,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        window_start BIGINT NOT NULL DEFAULT 0
+    )""")
+
+
+def public_contact_is_limited():
+    now=int(time.time())
+    ip=(request.remote_addr or 'unknown')[:128]
+    key=hmac.new(app.secret_key.encode(),('contact:'+ip).encode(),hashlib.sha256).hexdigest()
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        if secrets.randbelow(64)==0:
+            c.execute('DELETE FROM public_contact_rate_limits WHERE window_start<=?',(now-3600,))
+        row=c.execute('SELECT attempts,window_start FROM public_contact_rate_limits WHERE key_hash=?',(key,)).fetchone()
+        if row and now-int(row['window_start'])<3600 and int(row['attempts'])>=4:
+            return True
+        c.execute("""INSERT INTO public_contact_rate_limits(key_hash,attempts,window_start)
+            VALUES (?,1,?) ON CONFLICT(key_hash) DO UPDATE SET
+            attempts=CASE WHEN public_contact_rate_limits.window_start<=? THEN 1 ELSE public_contact_rate_limits.attempts+1 END,
+            window_start=CASE WHEN public_contact_rate_limits.window_start<=? THEN excluded.window_start ELSE public_contact_rate_limits.window_start END""",
+            (key,now,now-3600,now-3600))
+    return False
+
+
+@app.post('/contact')
+def public_contact_submit():
+    # Même protection CSRF que les autres formulaires; aucun compte nécessaire.
+    # Les robots qui remplissent le champ piège ne déclenchent pas d'e-mail.
+    if request.form.get('website','').strip():
+        flash('Merci. Votre demande a été prise en compte.','success')
+        return redirect(url_for('login'))
+    if public_contact_is_limited():
+        response=make_response('Trop de demandes. Réessayez dans une heure ou utilisez WhatsApp.',429)
+        response.headers['Retry-After']='3600'
+        return response
+    name=request.form.get('contact_name','').strip()
+    email=request.form.get('contact_email','').strip().lower()
+    phone=request.form.get('contact_phone','').strip()
+    topic=request.form.get('contact_topic','').strip()
+    message=request.form.get('contact_message','').strip()
+    if (not (2<=len(name)<=120) or not (5<=len(email)<=254)
+        or not re.fullmatch(r'[^\\s@]+@[^\\s@]+\\.[^\\s@]+',email)
+        or len(phone)>35 or topic not in
+        ('Demande de démonstration','Demande de devis','Assistance','Autre demande')
+        or not (10<=len(message)<=2000)):
+        flash('Vérifiez votre nom, votre e-mail et votre message (10 à 2 000 caractères).','error')
+        return redirect(url_for('login',contact='1'))
+    # Destinataire explicitement paramétrable; sinon adresse expéditrice déjà configurée.
+    destination=(os.getenv('EDUPILOT_CONTACT_EMAIL','').strip()
+                 or os.getenv('BREVO_SENDER_EMAIL','').strip())
+    if not destination:
+        app.logger.warning('Contact EduPilot : adresse de réception non configurée')
+        flash('Le formulaire est momentanément indisponible. Contactez-nous sur WhatsApp.','error')
+        return redirect(url_for('login',contact='1'))
+    body=('Demande de contact depuis edupilot.ci\\n\\n'
+          'Nom : '+name+'\\n'
+          'E-mail : '+email+'\\n'
+          'Téléphone : '+(phone or 'Non renseigné')+'\\n'
+          'Objet : '+topic+'\\n\\n'
+          'Message :\\n'+message)
+    # send_brevo_email confirme l'acceptation par Brevo, non la réception finale.
+    if send_brevo_email(destination,'EduPilot — '+topic,body):
+        flash('Votre demande a été transmise. Nous vous répondrons dès que possible.','success')
+        return redirect(url_for('login'))
+    flash('Le message n’a pas pu être transmis. Veuillez utiliser WhatsApp.','error')
+    return redirect(url_for('login',contact='1'))
+
+
 @app.route('/login',methods=['GET','POST'])
 def login():
     if request.method=='POST':return handle_login()
