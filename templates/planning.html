@@ -104,6 +104,11 @@ document.addEventListener('DOMContentLoaded',()=>{
  });
 });
 </script>
+<dialog id="exam-detail-dialog" class="planning-action-dialog" aria-labelledby="exam-detail-title">
+<div class="planning-dialog-header"><h2 id="exam-detail-title">Examen</h2><button class="btn outline sm" type="button" id="exam-detail-close">Fermer</button></div>
+<p id="exam-detail-description" class="assessment-description"></p>
+{% if me.role in ('admin','administratif') %}<button type="button" class="btn danger" id="exam-detail-delete">Retirer cet examen</button>{% endif %}
+</dialog>
 <form id="exam-delete-form" method="post" hidden><input type="hidden" name="csrf" value="{{csrf}}"></form><dialog id="planning-feedback" aria-labelledby="planning-feedback-title" style="max-width:min(92vw,460px);border:0;border-radius:16px;padding:25px;box-shadow:0 18px 55px #0004">
 <h3 id="planning-feedback-title">Planification</h3>
 <p id="planning-feedback-message" aria-live="polite"></p>
@@ -313,16 +318,19 @@ dateClick:function(info){
 eventDidMount:function(info){const status=info.event.extendedProps.status;const colors={examen:'#8b5cc7',realisee:'#2b9769',partielle:'#d59a36',programmee:'#4383d5',non_effectuee:'#d15b65',annulee:'#d15b65',reportee:'#866ac4'};info.el.style.backgroundColor=colors[status]||'#4383d5';info.el.style.borderColor=colors[status]||'#4383d5';info.el.title=info.event.title},eventClick:function(info){
  const p=info.event.extendedProps,dialog=document.getElementById('lesson-action-panel');
  if(p.eventKind==='exam'){
-  const text=[info.event.title,'',p.instructions||'Aucune consigne complémentaire.'].join('\\n');
+  const detail=document.getElementById('exam-detail-dialog');
+  document.getElementById('exam-detail-title').textContent=info.event.title;
+  document.getElementById('exam-detail-description').textContent=p.instructions||'Aucune consigne complémentaire.';
   {% if me.role in ('admin','administratif') %}
-  if(confirm(text+'\\n\\nRetirer cet examen du calendrier ?')){
+  document.getElementById('exam-detail-delete').onclick=()=>{
+   if(!confirm('Retirer cet examen du calendrier et informer les participants ?'))return;
    const form=document.getElementById('exam-delete-form');
    form.action='/planning/exams/'+encodeURIComponent(p.examId)+'/delete';
    form.submit();
-  }
-  {% else %}
-  alert(text);
+  };
   {% endif %}
+  document.getElementById('exam-detail-close').onclick=()=>detail.close();
+  detail.showModal();
   return;
  }
  if(!dialog || !p.actionable){alert(info.event.title+'\nStatut : '+p.status);return;}
