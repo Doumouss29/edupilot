@@ -2,6 +2,7 @@
 import os
 import sys
 import tempfile
+from contextlib import contextmanager
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -85,6 +86,32 @@ class ExamPlanningTests(unittest.TestCase):
         self.login(4)
         self.assertEqual(self.client.get('/api/planning').get_json(),[])
 
+
+    def test_creation_without_lastrowid_postgres_compatibility(self):
+        """PG may return no lastrowid; INSERT RETURNING id must still notify."""
+        self.login(1)
+        real_db=project.db
+        @contextmanager
+        def simulated_postgres_db():
+            with real_db() as conn:
+                class ConnectionProxy:
+                    def execute(self,statement,args=()):
+                        cursor=conn.execute(statement,args)
+                        if 'INSERT INTO planning_exams' not in statement:
+                            return cursor
+                        class CursorProxy:
+                            lastrowid=None
+                            def fetchone(self):
+                                return cursor.fetchone()
+                        return CursorProxy()
+                    def __getattr__(self,key):
+                        return getattr(conn,key)
+                yield ConnectionProxy()
+        with patch.object(project,'db',simulated_postgres_db), patch.object(project,'notify') as sender:
+            response=self.create_exam()
+        self.assertEqual(response.status_code,302)
+        self.assertEqual(sender.call_count,1)
+        self.assertIsNotNone(project.one('SELECT id FROM planning_exams WHERE school_id=1'))
 
     def test_create_notifies_students_and_teacher_once(self):
         self.login(1)
