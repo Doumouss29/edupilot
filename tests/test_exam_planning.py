@@ -26,7 +26,7 @@ class ExamPlanningTests(unittest.TestCase):
             c.execute("INSERT INTO years(id,school_id,label) VALUES (1,1,'2026-2027'),(2,2,'2026-2027')")
             c.execute("INSERT INTO classes(id,school_id,year_id,name) VALUES (1,1,1,'Licence 3'),(2,2,2,'Master 2')")
             password=generate_password_hash('Password12345')
-            for uid,sid,role in ((1,1,'admin'),(2,1,'enseignant'),(3,1,'etudiant'),(4,2,'etudiant')):
+            for uid,sid,role in ((1,1,'admin'),(2,1,'enseignant'),(3,1,'etudiant'),(4,2,'etudiant'),(5,2,'admin')):
                 c.execute("""INSERT INTO users(id,school_id,name,email,password_hash,role)
                     VALUES (?,?,?,?,?,?)""",
                     (uid,sid,'Personne '+str(uid),f'personne{uid}@example.test',password,role))
@@ -87,8 +87,8 @@ class ExamPlanningTests(unittest.TestCase):
         self.login(1)
         with patch.object(project,'notify',return_value=None):
             self.create_exam()
-        self.login(4)
-        self.assertEqual(self.client.post('/planning/exams/1/delete',data={'csrf':'exam-csrf'}).status_code,403)
+        self.login(5)
+        self.assertEqual(self.client.post('/planning/exams/1/delete',data={'csrf':'exam-csrf'}).status_code,404)
         self.assertEqual(project.one('SELECT COUNT(*) n FROM planning_exams')['n'],1)
 
 
