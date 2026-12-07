@@ -23,7 +23,6 @@ class ExamPlanningTests(unittest.TestCase):
             c.executescript(project.SCHEMA)
             # Ces colonnes et la file de livraison sont ajoutées par les migrations
             # de démarrage en production, mais pas par le SCHEMA SQLite minimal.
-            c.execute("ALTER TABLE schools ADD COLUMN planning_mode TEXT NOT NULL DEFAULT 'dynamic'")
             c.execute("ALTER TABLE lessons ADD COLUMN hidden_from_planning INTEGER NOT NULL DEFAULT 0")
             c.execute("ALTER TABLE lessons ADD COLUMN series_id TEXT")
             c.execute("ALTER TABLE years ADD COLUMN status TEXT NOT NULL DEFAULT 'active'")
