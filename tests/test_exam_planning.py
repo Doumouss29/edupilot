@@ -87,8 +87,8 @@ class ExamPlanningTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/planning').get_json(),[])
 
 
-    def test_creation_without_lastrowid_postgres_compatibility(self):
-        """PG may return no lastrowid; INSERT RETURNING id must still notify."""
+    def test_creation_uses_postgres_adapter_lastrowid(self):
+        """PostgreSQL adapter consumes RETURNING once and supplies lastrowid."""
         self.login(1)
         real_db=project.db
         @contextmanager
@@ -96,13 +96,18 @@ class ExamPlanningTests(unittest.TestCase):
             with real_db() as conn:
                 class ConnectionProxy:
                     def execute(self,statement,args=()):
-                        cursor=conn.execute(statement,args)
                         if 'INSERT INTO planning_exams' not in statement:
-                            return cursor
+                            return conn.execute(statement,args)
+                        self_statement=statement.strip()
+                        # Mimic postgres_rehearsal.CompatConnection.execute:
+                        # add RETURNING and consume the row internally.
+                        assert 'RETURNING' not in self_statement.upper()
+                        cursor=conn.execute(self_statement+' RETURNING id',args)
+                        created=cursor.fetchone()
                         class CursorProxy:
-                            lastrowid=None
+                            lastrowid=created['id']
                             def fetchone(self):
-                                return cursor.fetchone()
+                                raise AssertionError('RETURNING id ne doit pas être relu')
                         return CursorProxy()
                     def __getattr__(self,key):
                         return getattr(conn,key)
