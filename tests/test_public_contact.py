@@ -20,6 +20,7 @@ class PublicContactTests(unittest.TestCase):
         project.DB=str(Path(TEMP.name)/(self._testMethodName+'.db'))
         with project.db() as conn:
             conn.executescript(project.SCHEMA)
+            conn.execute("CREATE TABLE IF NOT EXISTS platform_branding (id INTEGER PRIMARY KEY)")
             conn.execute("""CREATE TABLE IF NOT EXISTS public_contact_rate_limits(
                 key_hash TEXT PRIMARY KEY, attempts INTEGER NOT NULL DEFAULT 0,
                 window_start BIGINT NOT NULL DEFAULT 0
