@@ -3823,9 +3823,9 @@ def planning_exam_create():
             return redirect(url_for('planning'))
         cur=c.execute("""INSERT INTO planning_exams
             (school_id,course_id,teacher_id,title,starts_at,ends_at,room,instructions)
-            VALUES (?,?,?,?,?,?,?,?)""",
+            VALUES (?,?,?,?,?,?,?,?) RETURNING id""",
             (sid,course_id,course['teacher_id'],title,start_txt,end_txt,room,instructions))
-        exam_id=cur.lastrowid
+        exam_id=cur.fetchone()['id']
     exam=one("""SELECT x.*,co.name course_name FROM planning_exams x
         JOIN courses co ON co.id=x.course_id WHERE x.id=? AND x.school_id=?""",(exam_id,sid))
     try:
