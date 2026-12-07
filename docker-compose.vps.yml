@@ -28,6 +28,7 @@ services:
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       BREVO_SENDER_EMAIL: ${BREVO_SENDER_EMAIL:-}
       BREVO_SENDER_NAME: ${BREVO_SENDER_NAME:-EduPilot}
+      EDUPILOT_CONTACT_EMAIL: ${EDUPILOT_CONTACT_EMAIL:-}
       TZ: Africa/Abidjan
     volumes:
       - ./data:/data
