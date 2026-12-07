@@ -1,4 +1,11 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EduPilot</title><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="EduPilot"><meta name="theme-color" content="#203950"><link rel="manifest" href="{{url_for('webmanifest' )}}"><link rel="apple-touch-icon" sizes="180x180" href="{{url_for('static',filename='edupilot-180.png',v='official-20261018f')}}"><link rel="stylesheet" href="{{url_for('static',filename='app.css',v='official-logo-fill-20261018f')}}"></head><body class="login-body"><div class="login-layout"><div class="hero-login"><div class="hero-logo"><img class="platform-logo-login" src="{{url_for('static',filename='edupilot-512.png',v='official-20261018f')}}" alt="EduPilot — Logo officiel"></div><div class="hero-copy"><div class="eyebrow">UNE NOUVELLE VISION DE L'ÉDUCATION</div><h1>Enseigner.<br>Organiser.<br><em>Progresser.</em></h1><p>Une plateforme unique pour piloter la réussite des établissements, des enseignants et des apprenants.</p><div class="hero-tags"><span>Établissements</span><span>Emplois du temps</span><span>Résultats</span></div></div><div class="hero-bottom">{{powered_by}} · {{support_phone}}</div></div><div class="login-panel"><div id="ios-install-hint" hidden style="margin:0 auto 14px;max-width:420px;padding:14px;border-radius:12px;background:#eff5fb;color:#203950;font-size:14px">Pour installer EduPilot : dans Safari, appuyez sur <b>Partager</b>, puis <b>Sur l’écran d’accueil</b> et <b>Ajouter</b>.</div><div class="login-card"><div class="mobile-logo"><img class="platform-logo-login-mobile" src="{{url_for('static',filename='edupilot-512.png',v='official-20261018f')}}" alt="EduPilot — Logo officiel"></div><span class="eyebrow">BIENVENUE</span><h2>{% if login_school %}{{login_school.name}}{% else %}Connectez-vous{% endif %}</h2><p>Accédez à votre espace académique.</p>{% for kind,message in get_flashed_messages(with_categories=true) %}<div class="flash {{kind}}">{{message}}</div>{% endfor %}<form method="post" action="{{login_action}}"><input type="hidden" name="csrf" value="{{csrf}}"><label>Adresse e-mail</label><input type="email" name="email" placeholder="Renseignez votre adresse e-mail" required autofocus><label>Mot de passe</label><input type="password" name="password" required placeholder="••••••••••"><label style="display:flex;align-items:center;gap:9px;margin:12px 0;font-size:14px;font-weight:500"><input type="checkbox" name="remember_me" value="1" style="width:18px;height:18px;flex:none"> Rester connecté sur cet appareil</label><button class="btn primary full">Se connecter →</button></form><p style="margin-top:16px"><a class="table-link" href="{{url_for('forgot_password')}}">Mot de passe oublié ?</a></p><div class="login-foot">{{powered_by}} · Assistance {{support_phone}}</div></div></div></div>{% if school_choices %}
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EduPilot</title><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="EduPilot"><meta name="theme-color" content="#203950"><link rel="manifest" href="{{url_for('webmanifest' )}}"><link rel="apple-touch-icon" sizes="180x180" href="{{url_for('static',filename='edupilot-180.png',v='official-20261018f')}}"><link rel="stylesheet" href="{{url_for('static',filename='app.css',v='official-logo-fill-20261018f')}}"></head><body class="login-body"><div class="login-layout"><div class="hero-login"><div class="hero-logo"><img class="platform-logo-login" src="{{url_for('static',filename='edupilot-512.png',v='official-20261018f')}}" alt="EduPilot — Logo officiel"></div><div class="hero-copy"><div class="eyebrow">UNE NOUVELLE VISION DE L'ÉDUCATION</div><h1>Enseigner.<br>Organiser.<br><em>Progresser.</em></h1><p>Une plateforme unique pour piloter la réussite des établissements, des enseignants et des apprenants.</p><div class="hero-tags"><span>Établissements</span><span>Emplois du temps</span><span>Résultats</span></div></div><div class="hero-bottom">{{powered_by}} · {{support_phone}}</div></div><div class="login-panel"><div id="ios-install-hint" hidden style="margin:0 auto 14px;max-width:420px;padding:14px;border-radius:12px;background:#eff5fb;color:#203950;font-size:14px">Pour installer EduPilot : dans Safari, appuyez sur <b>Partager</b>, puis <b>Sur l’écran d’accueil</b> et <b>Ajouter</b>.</div><div class="login-card"><div class="mobile-logo"><img class="platform-logo-login-mobile" src="{{url_for('static',filename='edupilot-512.png',v='official-20261018f')}}" alt="EduPilot — Logo officiel"></div><span class="eyebrow">BIENVENUE</span><h2>{% if login_school %}{{login_school.name}}{% else %}Connectez-vous{% endif %}</h2><p>Accédez à votre espace académique.</p>{% for kind,message in get_flashed_messages(with_categories=true) %}<div class="flash {{kind}}">{{message}}</div>{% endfor %}<form method="post" action="{{login_action}}"><input type="hidden" name="csrf" value="{{csrf}}"><label>Adresse e-mail</label><input type="email" name="email" placeholder="Renseignez votre adresse e-mail" required autofocus><label>Mot de passe</label><input type="password" name="password" required placeholder="••••••••••"><label style="display:flex;align-items:center;gap:9px;margin:12px 0;font-size:14px;font-weight:500"><input type="checkbox" name="remember_me" value="1" style="width:18px;height:18px;flex:none"> Rester connecté sur cet appareil</label><button class="btn primary full">Se connecter →</button></form><p style="margin-top:16px"><a class="table-link" href="{{url_for('forgot_password')}}">Mot de passe oublié ?</a></p><section class="login-contact-options" aria-label="Contacter EduPilot">
+<p class="login-contact-title">Une question sur EduPilot ?</p>
+<p class="login-contact-intro">Demandez une démonstration, un devis ou une assistance.</p>
+<div class="login-contact-actions">
+<a class="login-contact-whatsapp" href="https://wa.me/2250711124359?text=Bonjour%2C%20je%20souhaite%20obtenir%20des%20informations%20sur%20EduPilot." target="_blank" rel="noopener noreferrer" aria-label="Contacter EduPilot sur WhatsApp (ouvre un nouvel onglet)">◉ &nbsp; WhatsApp</a>
+<button class="login-contact-form-button" type="button" id="contact-open">✉ &nbsp; Envoyer un message</button>
+</div></section>
+<div class="login-foot">{{powered_by}} · Assistance {{support_phone}}</div></div></div></div>{% if school_choices %}
 <div id="school-choice-modal" role="dialog" aria-modal="true" aria-labelledby="school-choice-title" style="position:fixed;inset:0;z-index:9999;background:rgba(12,30,50,.65);display:flex;align-items:center;justify-content:center;padding:20px">
   <section style="background:white;border-radius:20px;padding:28px;width:min(100%,490px);box-shadow:0 20px 80px #09152b66;max-height:85vh;overflow:auto">
     <div class="eyebrow">CHOIX DE L'ÉTABLISSEMENT</div>
@@ -17,4 +24,61 @@
   </section>
 </div>
 {% endif %}
+<dialog id="public-contact-dialog" class="public-contact-dialog" aria-labelledby="public-contact-title">
+<div class="public-contact-header">
+<div><span class="eyebrow">CONTACT EDUPILOT</span><h2 id="public-contact-title">Comment pouvons-nous vous aider ?</h2></div>
+<button type="button" class="public-contact-close" id="contact-close" aria-label="Fermer">×</button></div>
+<p class="public-contact-help">Notre équipe vous répondra à l'adresse e-mail indiquée.</p>
+<form method="post" action="{{url_for('public_contact_submit')}}" id="public-contact-form">
+<input type="hidden" name="csrf" value="{{csrf}}">
+<div class="contact-honeypot" aria-hidden="true"><label>Site internet<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+<div class="contact-form-row">
+<label>Nom et prénom *<input name="contact_name" required maxlength="120" minlength="2" autocomplete="name" placeholder="Votre nom"></label>
+<label>E-mail *<input name="contact_email" type="email" required maxlength="254" autocomplete="email" placeholder="nom@etablissement.ci"></label>
+</div>
+<div class="contact-form-row">
+<label>Téléphone (facultatif)<input name="contact_phone" type="tel" maxlength="35" autocomplete="tel" placeholder="+225 ..."></label>
+<label>Objet *<select name="contact_topic" required><option value="Demande de démonstration">Demande de démonstration</option><option value="Demande de devis">Demande de devis</option><option value="Assistance">Assistance</option><option value="Autre demande">Autre demande</option></select></label>
+</div>
+<label>Votre message *<textarea name="contact_message" rows="4" minlength="10" maxlength="2000" required placeholder="Présentez brièvement votre établissement ou votre demande."></textarea></label>
+<button type="submit" class="btn primary full">Envoyer ma demande →</button>
+<p class="public-contact-privacy">Les informations renseignées servent uniquement à traiter votre demande de contact.</p>
+</form>
+</dialog>
+<style>
+.login-contact-options{border-top:1px solid #e8edf2;margin-top:22px;padding-top:18px}
+.login-contact-title{font-size:14px;font-weight:750;color:#203950;margin:0 0 4px!important}
+.login-contact-intro{font-size:12px;color:#748396;margin:0 0 12px!important;line-height:1.55}
+.login-contact-actions{display:flex;flex-wrap:wrap;gap:8px}
+.login-contact-actions a,.login-contact-actions button{flex:1 1 150px;min-height:42px;border-radius:10px;padding:10px 12px;box-sizing:border-box;font:inherit;font-weight:700;font-size:12px;text-align:center;display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer}
+.login-contact-whatsapp{background:#e8f8ef;color:#166538;border:1px solid #bce7cd}
+.login-contact-whatsapp:hover{background:#d6f3e3}
+.login-contact-form-button{color:#203950;background:#fff;border:1px solid #dbe6ef}
+.login-contact-form-button:hover{background:#f4f8fc}
+.public-contact-dialog{width:min(94vw,620px);max-height:90dvh;overflow:auto;box-sizing:border-box;border:0;border-radius:19px;padding:24px;color:#203950;background:#fff;box-shadow:0 20px 70px #112c4960}
+.public-contact-dialog::backdrop{background:rgba(13,32,51,.65)}
+.public-contact-header{display:flex;align-items:start;justify-content:space-between;gap:12px}
+.public-contact-header h2{margin:8px 0;font-size:1.4rem}
+.public-contact-close{background:#f4f7fa;border:0;border-radius:8px;font-size:25px;cursor:pointer;padding:3px 11px;color:#203950}
+.public-contact-help,.public-contact-privacy{font-size:12px;color:#748396;line-height:1.5}
+#public-contact-form{display:grid;gap:12px}
+#public-contact-form label{display:grid;gap:5px;font-size:12px;font-weight:700;color:#45576b}
+#public-contact-form input,#public-contact-form textarea,#public-contact-form select{box-sizing:border-box;width:100%;margin:0;max-width:100%;min-width:0;padding:10px;border:1px solid #d9e3ed;border-radius:9px;font:inherit;font-size:14px}
+#public-contact-form textarea{resize:vertical;min-height:92px}
+.contact-form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.contact-honeypot{position:absolute!important;left:-10000px!important;width:1px;height:1px;overflow:hidden}
+.public-contact-dialog .btn{min-height:43px}
+@media(max-width:580px){.public-contact-dialog{padding:18px 14px}.contact-form-row{grid-template-columns:1fr}}
+</style>
+<script>
+document.addEventListener('DOMContentLoaded',()=>{
+ const dialog=document.getElementById('public-contact-dialog');
+ document.getElementById('contact-open')?.addEventListener('click',()=>dialog.showModal());
+ document.getElementById('contact-close')?.addEventListener('click',()=>dialog.close());
+ dialog?.addEventListener('click',event=>{if(event.target===dialog)dialog.close()});
+ if(new URLSearchParams(location.search).get('contact')==='1')dialog.showModal();
+ const form=document.getElementById('public-contact-form');
+ form?.addEventListener('submit',()=>{if(form.checkValidity()){const button=form.querySelector('button[type="submit"]');button.disabled=true;button.textContent='Envoi en cours…';}});
+});
+</script>
 <script>if(new URLSearchParams(location.search).has('installation')&&/iPhone|iPad|iPod/.test(navigator.userAgent)){document.getElementById('ios-install-hint').hidden=false;}</script></body></html>
