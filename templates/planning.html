@@ -189,7 +189,13 @@ document.addEventListener('DOMContentLoaded',()=>{
   open();
  });
 });
-</script>{% endif %}<section class="panel calendar-panel">{% if me.role=='admin' %}<div class="page-actions" style="margin-bottom:14px"><a class="btn {{'primary' if request.args.get('mine')=='1' else 'outline'}}" href="{{url_for('planning',mine=1)}}">Mes séances d’enseignement</a><a class="btn {{'outline' if request.args.get('mine')=='1' else 'primary'}}" href="{{url_for('planning')}}">Planning de l’établissement</a></div>{% endif %}<div class="live-filter-bar" id="planning-live-filters"><label>Classe<select id="calendar-filter-class"><option value="">Toutes les classes</option></select></label><label>Enseignant<select id="calendar-filter-teacher"><option value="">Tous les enseignants</option></select></label></div><div class="planning-print-tools"><button class="btn outline" type="button" id="print-planning">🖨 Imprimer le planning</button>
+</script>{% endif %}
+{% if me.role not in ('admin','administratif') %}
+<dialog id="exam-detail-dialog" class="planning-action-dialog" aria-labelledby="exam-detail-title">
+<div class="planning-dialog-header"><h2 id="exam-detail-title">Examen</h2><button class="btn outline sm" type="button" id="exam-detail-close">Fermer</button></div>
+<p id="exam-detail-description" class="assessment-description"></p></dialog>
+{% endif %}
+<section class="panel calendar-panel">{% if me.role=='admin' %}<div class="page-actions" style="margin-bottom:14px"><a class="btn {{'primary' if request.args.get('mine')=='1' else 'outline'}}" href="{{url_for('planning',mine=1)}}">Mes séances d’enseignement</a><a class="btn {{'outline' if request.args.get('mine')=='1' else 'primary'}}" href="{{url_for('planning')}}">Planning de l’établissement</a></div>{% endif %}<div class="live-filter-bar" id="planning-live-filters"><label>Classe<select id="calendar-filter-class"><option value="">Toutes les classes</option></select></label><label>Enseignant<select id="calendar-filter-teacher"><option value="">Tous les enseignants</option></select></label></div><div class="planning-print-tools"><button class="btn outline" type="button" id="print-planning">🖨 Imprimer le planning</button>
 {% if me.role in ('admin','administratif') %}
 <button class="btn primary" type="button" id="open-planning-share">{{'Partager le planning' if planning_mode=='private' else 'Envoyer le planning'}}</button>
 {% endif %}</div>
