@@ -4514,7 +4514,7 @@ def assessment_attachment(aid):
     response.headers['X-Content-Type-Options']='nosniff'
     return response
 
-def parse_assessment_due_fields(form):
+def parse_assessment_due_fields(form,allow_date_only=False):
     """Deadline expressed in Abidjan local time; legacy date-only deadlines remain valid."""
     date_value=form.get('due_date','').strip()
     time_value=form.get('due_time','').strip()
@@ -4523,7 +4523,9 @@ def parse_assessment_due_fields(form):
         return None,None
     try:
         date_value=datetime.date.fromisoformat(date_value).isoformat()
-        if not time_value:abort(400,'Indiquez une heure limite pour cette évaluation.')
+        if not time_value:
+            if allow_date_only:return date_value,None
+            abort(400,'Indiquez une heure limite pour cette évaluation.')
         parsed=datetime.time.fromisoformat(time_value)
         if parsed.second or parsed.microsecond:raise ValueError()
         time_value=parsed.strftime('%H:%M')
@@ -4584,7 +4586,7 @@ def assessment_edit(aid):
         title=request.form.get('title','').strip()
         kind=request.form.get('kind','').strip()
         description=request.form.get('description','').strip()
-        due,due_time=parse_assessment_due_fields(request.form)
+        due,due_time=parse_assessment_due_fields(request.form,allow_date_only=(bool(item['due_date']) and not item['due_time'] and request.form.get('due_date','').strip()==item['due_date']))
         try:
             coef=float(request.form.get('coefficient',''))
             if not 0<coef<=100:raise ValueError()
