@@ -4677,6 +4677,9 @@ def assessment_submit(aid):
     if assessment_deadline_passed(item['due_date'],item['due_time']):
         abort(403,'La date et l’heure limites de remise sont dépassées.')
     filename,raw,mime=validate_submission_file(request.files.get('submission_file'))
+    # Re-check after receiving the file, so an upload spanning the deadline is rejected.
+    if assessment_deadline_passed(item['due_date'],item['due_time']):
+        abort(403,'La date et l’heure limites de remise sont dépassées.')
     stored=secrets.token_hex(16)
     target=submission_path(school_id(),stored)
     target.parent.mkdir(parents=True,exist_ok=True)
