@@ -56,6 +56,85 @@ class AssessmentDeadlineTests(unittest.TestCase):
                 'coefficient':'1','description':'Travail SIG'})
         return response
 
+    def edit_assessment(self,documents=None,remove_documents=None,uid=1):
+        self.login(uid)
+        data={'csrf':'deadline-csrf','title':'Évaluation SIG','kind':'Devoir',
+              'coefficient':'1','description':'Travail SIG','due_date':'2026-12-15',
+              'due_time':'14:30'}
+        if documents:
+            data['documents']=[(io.BytesIO(raw),name) for raw,name in documents]
+        if remove_documents:
+            data['remove_documents']=[str(i) for i in remove_documents]
+        with patch.object(project,'notify_event'):
+            return self.client.post('/assessments/1/edit',data=data,
+                                    content_type='multipart/form-data')
+
+    def test_create_with_attachment_visible_to_student(self):
+        self.login(1)
+        with patch.object(project,'notify_event'):
+            response=self.client.post('/assessments',data={
+                'csrf':'deadline-csrf','course_id':'1','title':'Évaluation SIG',
+                'kind':'Devoir','due_date':'2026-12-15','due_time':'14:30',
+                'coefficient':'1','description':'Travail SIG',
+                'documents':(io.BytesIO(b'%PDF-1.4\\n%%EOF'),'cours.pdf')},
+                content_type='multipart/form-data')
+        self.assertEqual(response.status_code,302)
+        file=project.one('SELECT id,filename FROM assessment_files')
+        self.assertEqual(file['filename'],'cours.pdf')
+        self.login(3)
+        response=self.client.get(f"/assessments/files/{file['id']}")
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.data,b'%PDF-1.4\\n%%EOF')
+
+    def test_edit_adds_files_without_removing_existing(self):
+        self.make_assessment()
+        with project.db() as conn:
+            conn.execute('INSERT INTO assessment_files(assessment_id,filename,mime,content) VALUES (1,?,?,?)',
+                         ('ancien.pdf','application/pdf',b'%PDF-1.4\\nold'))
+        response=self.edit_assessment(documents=[(b'%PDF-1.4\\nnew','nouveau.pdf')])
+        self.assertEqual(response.status_code,302)
+        rows=project.allrows('SELECT filename FROM assessment_files ORDER BY id')
+        self.assertEqual([x['filename'] for x in rows],['ancien.pdf','nouveau.pdf'])
+        self.login(1)
+        page=self.client.get('/assessments/1/edit')
+        self.assertEqual(page.status_code,200)
+        self.assertIn(b'nouveau.pdf',page.data)
+
+    def test_edit_can_remove_selected_attachment(self):
+        self.make_assessment()
+        with project.db() as conn:
+            conn.execute('INSERT INTO assessment_files(assessment_id,filename,mime,content) VALUES (1,?,?,?)',
+                         ('a.pdf','application/pdf',b'%PDF-1.4\\na'))
+            conn.execute('INSERT INTO assessment_files(assessment_id,filename,mime,content) VALUES (1,?,?,?)',
+                         ('b.pdf','application/pdf',b'%PDF-1.4\\nb'))
+        response=self.edit_assessment(remove_documents=[1])
+        self.assertEqual(response.status_code,302)
+        self.assertEqual([x['filename'] for x in project.allrows(
+            'SELECT filename FROM assessment_files ORDER BY id')],['b.pdf'])
+
+    def test_invalid_attachment_does_not_change_assessment(self):
+        self.make_assessment()
+        response=self.edit_assessment(documents=[(b'not an image','malware.png')])
+        self.assertEqual(response.status_code,400)
+        self.assertEqual(project.one('SELECT COUNT(*) n FROM assessment_files')['n'],0)
+        self.assertEqual(project.one('SELECT title FROM assessments WHERE id=1')['title'],'Évaluation SIG')
+
+    def test_too_many_attachments_rejected_without_data_loss(self):
+        self.make_assessment()
+        with project.db() as conn:
+            for n in range(5):
+                conn.execute('INSERT INTO assessment_files(assessment_id,filename,mime,content) VALUES (1,?,?,?)',
+                             (f'{n}.pdf','application/pdf',b'%PDF-1.4\\nfile'))
+        response=self.edit_assessment(documents=[(b'%PDF-1.4\\nnew','plus.pdf')])
+        self.assertEqual(response.status_code,400)
+        self.assertEqual(project.one('SELECT COUNT(*) n FROM assessment_files')['n'],5)
+
+    def test_student_cannot_modify_attachments(self):
+        self.make_assessment()
+        response=self.edit_assessment(documents=[(b'%PDF-1.4\\nnew','nouveau.pdf')],uid=3)
+        self.assertEqual(response.status_code,403)
+        self.assertEqual(project.one('SELECT COUNT(*) n FROM assessment_files')['n'],0)
+
     def test_create_saves_date_and_time(self):
         response=self.make_assessment()
         self.assertEqual(response.status_code,302)
