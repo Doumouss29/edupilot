@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS teacher_history(id INTEGER PRIMARY KEY, course_id INT
 CREATE TABLE IF NOT EXISTS lessons(id INTEGER PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), course_id INTEGER NOT NULL REFERENCES courses(id), teacher_id INTEGER NOT NULL REFERENCES users(id), starts_at TEXT NOT NULL, ends_at TEXT NOT NULL, room TEXT, status TEXT NOT NULL DEFAULT 'programmee', actual_minutes INTEGER NOT NULL DEFAULT 0, comment TEXT, validated INTEGER NOT NULL DEFAULT 0, planning_shared INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS planning_exams(id INTEGER PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), course_id INTEGER NOT NULL REFERENCES courses(id), teacher_id INTEGER NOT NULL REFERENCES users(id), title TEXT NOT NULL, starts_at TEXT NOT NULL, ends_at TEXT NOT NULL, room TEXT NOT NULL DEFAULT '', instructions TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS attendance(id INTEGER PRIMARY KEY, lesson_id INTEGER NOT NULL REFERENCES lessons(id), student_id INTEGER NOT NULL REFERENCES users(id), status TEXT NOT NULL, UNIQUE(lesson_id,student_id));
-CREATE TABLE IF NOT EXISTS assessments(id INTEGER PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), course_id INTEGER NOT NULL REFERENCES courses(id), title TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'Devoir', due_date TEXT, coefficient REAL NOT NULL DEFAULT 1, max_score REAL NOT NULL DEFAULT 20, description TEXT, published INTEGER NOT NULL DEFAULT 1, attachment_name TEXT, attachment_blob BLOB, attachment_mime TEXT);
+CREATE TABLE IF NOT EXISTS assessments(id INTEGER PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), course_id INTEGER NOT NULL REFERENCES courses(id), title TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'Devoir', due_date TEXT, due_time TEXT, coefficient REAL NOT NULL DEFAULT 1, max_score REAL NOT NULL DEFAULT 20, description TEXT, published INTEGER NOT NULL DEFAULT 1, attachment_name TEXT, attachment_blob BLOB, attachment_mime TEXT);
 CREATE TABLE IF NOT EXISTS grades(id INTEGER PRIMARY KEY, assessment_id INTEGER NOT NULL REFERENCES assessments(id), student_id INTEGER NOT NULL REFERENCES users(id), value REAL NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, comment TEXT DEFAULT '', UNIQUE(assessment_id,student_id));
 CREATE TABLE IF NOT EXISTS grade_history(id INTEGER PRIMARY KEY, grade_id INTEGER NOT NULL REFERENCES grades(id), old_value REAL, new_value REAL NOT NULL, actor_id INTEGER REFERENCES users(id), changed_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS periods(id INTEGER PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), class_id INTEGER NOT NULL REFERENCES classes(id), name TEXT NOT NULL, locked INTEGER NOT NULL DEFAULT 0, published INTEGER NOT NULL DEFAULT 0);
@@ -121,7 +121,7 @@ if DB_ENGINE == 'sqlite':
     for name,definition in [('first_name','TEXT'),('last_name','TEXT'),('phone','TEXT'),('must_change_password','INTEGER NOT NULL DEFAULT 0'),('matricule','TEXT'),('first_login_at','TEXT'),('last_login_at','TEXT')]:
         if name not in columns:c.execute(f'ALTER TABLE users ADD COLUMN {name} {definition}')
     for table, additions in {'courses':[('coefficient','REAL NOT NULL DEFAULT 1')],
-        'assessments':[('attachment_name','TEXT'),('attachment_blob','BLOB'),('attachment_mime','TEXT')],
+        'assessments':[('due_time','TEXT'),('attachment_name','TEXT'),('attachment_blob','BLOB'),('attachment_mime','TEXT')],
         'grades':[('comment', "TEXT DEFAULT ''")],
         'lessons':[('hidden_from_planning','INTEGER NOT NULL DEFAULT 0')],
         'classes':[('video_url','TEXT')]}.items():
@@ -158,6 +158,7 @@ with db() as c:
 if DB_ENGINE == 'postgresql':
     with db() as c:
         c.execute('ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TEXT')
+        c.execute('ALTER TABLE assessments ADD COLUMN IF NOT EXISTS due_time TEXT')
         c.execute('ALTER TABLE lessons ADD COLUMN IF NOT EXISTS hidden_from_planning INTEGER NOT NULL DEFAULT 0')
         c.execute('ALTER TABLE classes ADD COLUMN IF NOT EXISTS video_url TEXT')
 
@@ -4513,6 +4514,40 @@ def assessment_attachment(aid):
     response.headers['X-Content-Type-Options']='nosniff'
     return response
 
+def parse_assessment_due_fields(form):
+    """Deadline expressed in Abidjan local time; legacy date-only deadlines remain valid."""
+    date_value=form.get('due_date','').strip()
+    time_value=form.get('due_time','').strip()
+    if not date_value:
+        if time_value:abort(400,'Saisissez une date pour définir une heure limite.')
+        return None,None
+    try:
+        date_value=datetime.date.fromisoformat(date_value).isoformat()
+        if not time_value:abort(400,'Indiquez une heure limite pour cette évaluation.')
+        parsed=datetime.time.fromisoformat(time_value)
+        if parsed.second or parsed.microsecond:raise ValueError()
+        time_value=parsed.strftime('%H:%M')
+    except ValueError:
+        abort(400,'Date ou heure limite invalide.')
+    return date_value,time_value
+
+
+def assessment_deadline_passed(due_date,due_time,now=None):
+    """True from the deadline minute onward (Africa/Abidjan, UTC+0).
+    Older date-only assessments keep their inclusive end-of-day deadline."""
+    if not due_date:return False
+    now=now or datetime.datetime.now(ZoneInfo('Africa/Abidjan'))
+    try:
+        day=datetime.date.fromisoformat(due_date)
+        if due_time:
+            clock=datetime.time.fromisoformat(due_time)
+            deadline=datetime.datetime.combine(day,clock,tzinfo=ZoneInfo('Africa/Abidjan'))
+            return now>=deadline
+        return now.date()>day
+    except (ValueError,TypeError):
+        return True
+
+
 @app.route('/assessments/<int:aid>/edit',methods=['GET','POST'])
 @roles('enseignant','admin','administratif')
 def assessment_edit(aid):
@@ -4528,14 +4563,13 @@ def assessment_edit(aid):
         title=request.form.get('title','').strip()
         kind=request.form.get('kind','').strip()
         description=request.form.get('description','').strip()
-        due=request.form.get('due_date','').strip() or None
+        due,due_time=parse_assessment_due_fields(request.form)
         try:
             coef=float(request.form.get('coefficient',''))
             if not 0<coef<=100:raise ValueError()
-            if due:datetime.date.fromisoformat(due)
         except ValueError:abort(400)
         if not title or len(title)>200 or len(description)>10000 or kind not in ('Devoir','Contrôle continu','Examen','Projet'):abort(400)
-        execute('UPDATE assessments SET title=?,kind=?,due_date=?,description=?,coefficient=? WHERE id=? AND school_id=?',(title,kind,due,description,coef,aid,school_id()))
+        execute('UPDATE assessments SET title=?,kind=?,due_date=?,due_time=?,description=?,coefficient=? WHERE id=? AND school_id=?',(title,kind,due,due_time,description,coef,aid,school_id()))
         notify_event([item['course_id']],'Évaluation modifiée : '+title+' ('+item['course_name']+').','/assessments',teacher_ids=[item['teacher_id']])
         audit('assessment.updated',str(aid))
         flash('Évaluation modifiée.','success')
@@ -4576,7 +4610,7 @@ SUBMISSION_MIMES={
 
 
 def submission_assessment(aid):
-    row=one("""SELECT a.id,a.title,a.due_date,a.published,a.school_id,
+    row=one("""SELECT a.id,a.title,a.due_date,a.due_time,a.published,a.school_id,
            c.class_id,c.teacher_id,cl.year_id,y.status AS year_status
            FROM assessments a JOIN courses c ON c.id=a.course_id AND c.school_id=a.school_id
            JOIN classes cl ON cl.id=c.class_id AND cl.school_id=a.school_id
@@ -4640,12 +4674,8 @@ def assessment_submit(aid):
     u=current_user()
     if not item['published'] or not submission_authorized(item,u['id']):abort(403)
     if item['year_status']!='active':abort(403,'Année scolaire non ouverte aux remises')
-    if item['due_date']:
-        try:
-            deadline=datetime.date.fromisoformat(item['due_date'])
-        except ValueError:abort(400,'Échéance de l’évaluation invalide')
-        if datetime.datetime.now(ZoneInfo('Africa/Abidjan')).date()>deadline:
-            abort(403,'La date limite de remise est dépassée')
+    if assessment_deadline_passed(item['due_date'],item['due_time']):
+        abort(403,'La date et l’heure limites de remise sont dépassées.')
     filename,raw,mime=validate_submission_file(request.files.get('submission_file'))
     stored=secrets.token_hex(16)
     target=submission_path(school_id(),stored)
@@ -4714,6 +4744,7 @@ def assessments():
             if not (0<coeff<=100):raise ValueError()
         except (ValueError,TypeError):abort(400,'Coefficient invalide')
         if not title or len(title)>200 or len(description)>10000:abort(400)
+        due_date,due_time=parse_assessment_due_fields(request.form)
         uploads=request.files.getlist('documents') or request.files.getlist('document')
         uploads=[file for file in uploads if file and file.filename]
         if len(uploads)>5:abort(400,'Maximum 5 documents')
@@ -4731,14 +4762,14 @@ def assessments():
             else:abort(400,'Formats autorisés : PDF, DOCX, PNG et JPEG')
             prepared.append((filename,mime,data))
         with db() as c:
-            aid=c.execute('''INSERT INTO assessments(school_id,course_id,title,kind,due_date,description,coefficient)
-                VALUES (?,?,?,?,?,?,?)''',(school_id(),course_id,title,request.form.get('kind','Devoir'),request.form.get('due_date') or None,description,coeff)).lastrowid
+            aid=c.execute('''INSERT INTO assessments(school_id,course_id,title,kind,due_date,due_time,description,coefficient)
+                VALUES (?,?,?,?,?,?,?,?)''',(school_id(),course_id,title,request.form.get('kind','Devoir'),due_date,due_time,description,coeff)).lastrowid
             for filename,mime,data in prepared:
                 c.execute('INSERT INTO assessment_files(assessment_id,filename,mime,content) VALUES (?,?,?,?)',(aid,filename,mime,data))
         notify_event([course_id],'Nouvelle évaluation : '+title+' ('+course['name']+').','/assessments',teacher_ids=[course['teacher_id']])
         audit('assessment.created',title);flash('Évaluation créée.','success')
         return redirect(url_for('assessments'))
-    sql='''SELECT a.id,a.school_id,a.course_id,a.title,a.kind,a.due_date,a.coefficient,a.description,a.attachment_name,c.name course_name,cl.id class_id,cl.name class_name,c.teacher_id,
+    sql='''SELECT a.id,a.school_id,a.course_id,a.title,a.kind,a.due_date,a.due_time,a.coefficient,a.description,a.attachment_name,c.name course_name,cl.id class_id,cl.name class_name,c.teacher_id,
            (SELECT ac.body FROM assessment_corrections ac WHERE ac.assessment_id=a.id AND ac.school_id=a.school_id) correction_body,
            (SELECT ac.filename FROM assessment_corrections ac WHERE ac.assessment_id=a.id AND ac.school_id=a.school_id) correction_filename,
            (SELECT ac.published FROM assessment_corrections ac WHERE ac.assessment_id=a.id AND ac.school_id=a.school_id) correction_published
@@ -4779,7 +4810,7 @@ def assessments():
             if u['role']=='etudiant' and entry['student_id']!=u['id']:continue
             if u['role']=='parent':continue
             submissions.setdefault(entry['assessment_id'],[]).append(entry)
-    return render_template('assessments.html',assessments=rows,courses=choices,attachments=attachments,scores=scores,submissions=submissions,today_ci=datetime.datetime.now(ZoneInfo('Africa/Abidjan')).date().isoformat())
+    return render_template('assessments.html',assessments=rows,courses=choices,attachments=attachments,scores=scores,submissions=submissions,today_ci=datetime.datetime.now(ZoneInfo('Africa/Abidjan')).date().isoformat(),now_ci=datetime.datetime.now(ZoneInfo('Africa/Abidjan')).strftime('%Y-%m-%dT%H:%M'))
 
 def compile_class_report(class_id, student_ids=None):
     """School-scoped report: evaluation weights are internal to subjects;
