@@ -4548,6 +4548,27 @@ def assessment_deadline_passed(due_date,due_time,now=None):
         return True
 
 
+def prepare_assessment_uploads(uploads):
+    """Validate documents before any database mutation, for creation and editing."""
+    uploads=[file for file in uploads if file and file.filename]
+    if len(uploads)>5:abort(400,'Maximum 5 documents par évaluation')
+    prepared=[]
+    for file in uploads:
+        filename=secure_filename(file.filename)
+        data=file.read(3*1024*1024+1)
+        if not filename or not data or len(data)>3*1024*1024:
+            abort(400,'Chaque document doit être non vide et ne pas dépasser 3 Mo')
+        if data.startswith(b'%PDF-'):mime='application/pdf'
+        elif data.startswith(bytes([137,80,78,71,13,10,26,10])):mime='image/png'
+        elif data.startswith(bytes([255,216,255])):mime='image/jpeg'
+        elif data.startswith(b'PK') and filename.lower().endswith('.docx'):mime='application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        else:abort(400,'Formats autorisés : PDF, DOCX, PNG et JPEG')
+        prepared.append((filename,mime,data))
+    if sum(len(data) for _,_,data in prepared)>10*1024*1024:
+        abort(400,'La taille totale des documents ne doit pas dépasser 10 Mo')
+    return prepared
+
+
 @app.route('/assessments/<int:aid>/edit',methods=['GET','POST'])
 @roles('enseignant','admin','administratif')
 def assessment_edit(aid):
@@ -4569,12 +4590,37 @@ def assessment_edit(aid):
             if not 0<coef<=100:raise ValueError()
         except ValueError:abort(400)
         if not title or len(title)>200 or len(description)>10000 or kind not in ('Devoir','Contrôle continu','Examen','Projet'):abort(400)
-        execute('UPDATE assessments SET title=?,kind=?,due_date=?,due_time=?,description=?,coefficient=? WHERE id=? AND school_id=?',(title,kind,due,due_time,description,coef,aid,school_id()))
+        prepared=prepare_assessment_uploads(request.files.getlist('documents'))
+        remove_values=request.form.getlist('remove_documents')
+        try:
+            remove_ids={int(v) for v in remove_values}
+            if len(remove_ids)!=len(remove_values) or any(v<=0 for v in remove_ids):
+                abort(400,'Pièces jointes à retirer invalides')
+        except (ValueError,TypeError):
+            abort(400,'Pièces jointes à retirer invalides')
+        with db() as c:
+            existing=c.execute('SELECT id,LENGTH(content) AS size FROM assessment_files WHERE assessment_id=?',(aid,)).fetchall()
+            existing_ids={row['id'] for row in existing}
+            if not remove_ids.issubset(existing_ids):
+                abort(400,'Une pièce jointe ne fait pas partie de cette évaluation')
+            kept=[row for row in existing if row['id'] not in remove_ids]
+            if len(kept)+len(prepared)>5:
+                abort(400,'Maximum 5 documents par évaluation : retirez un document avant d’en ajouter')
+            if sum(int(row['size'] or 0) for row in kept)+sum(len(data) for _,_,data in prepared)>10*1024*1024:
+                abort(400,'La taille totale des documents ne doit pas dépasser 10 Mo')
+            c.execute('UPDATE assessments SET title=?,kind=?,due_date=?,due_time=?,description=?,coefficient=? WHERE id=? AND school_id=?',
+                      (title,kind,due,due_time,description,coef,aid,school_id()))
+            for fid in remove_ids:
+                c.execute('DELETE FROM assessment_files WHERE id=? AND assessment_id=?',(fid,aid))
+            for filename,mime,data in prepared:
+                c.execute('INSERT INTO assessment_files(assessment_id,filename,mime,content) VALUES (?,?,?,?)',
+                          (aid,filename,mime,data))
         notify_event([item['course_id']],'Évaluation modifiée : '+title+' ('+item['course_name']+').','/assessments',teacher_ids=[item['teacher_id']])
         audit('assessment.updated',str(aid))
         flash('Évaluation modifiée.','success')
         return redirect(url_for('assessments'))
-    return render_template('assessment_edit.html',item=item)
+    files=allrows('SELECT id,filename FROM assessment_files WHERE assessment_id=? ORDER BY id',(aid,))
+    return render_template('assessment_edit.html',item=item,documents=files)
 
 @app.get('/assessments/files/<int:fid>')
 @login_required
@@ -4748,22 +4794,7 @@ def assessments():
         except (ValueError,TypeError):abort(400,'Coefficient invalide')
         if not title or len(title)>200 or len(description)>10000:abort(400)
         due_date,due_time=parse_assessment_due_fields(request.form)
-        uploads=request.files.getlist('documents') or request.files.getlist('document')
-        uploads=[file for file in uploads if file and file.filename]
-        if len(uploads)>5:abort(400,'Maximum 5 documents')
-        prepared=[]
-        total_bytes=0
-        for file in uploads:
-            filename=secure_filename(file.filename)
-            data=file.read(3*1024*1024+1)
-            total_bytes+=len(data)
-            if not filename or len(data)>3*1024*1024 or total_bytes>10*1024*1024:abort(400,'Limites : 3 Mo par document, 10 Mo au total')
-            if data.startswith(b'%PDF-'):mime='application/pdf'
-            elif data.startswith(bytes([137,80,78,71,13,10,26,10])):mime='image/png'
-            elif data.startswith(bytes([255,216,255])):mime='image/jpeg'
-            elif data.startswith(b'PK') and filename.lower().endswith('.docx'):mime='application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-            else:abort(400,'Formats autorisés : PDF, DOCX, PNG et JPEG')
-            prepared.append((filename,mime,data))
+        prepared=prepare_assessment_uploads(request.files.getlist('documents') or request.files.getlist('document'))
         with db() as c:
             aid=c.execute('''INSERT INTO assessments(school_id,course_id,title,kind,due_date,due_time,description,coefficient)
                 VALUES (?,?,?,?,?,?,?,?)''',(school_id(),course_id,title,request.form.get('kind','Devoir'),due_date,due_time,description,coeff)).lastrowid
