@@ -49,7 +49,8 @@
 <label>Cours<select name="course_id" required>{% for c in courses %}<option value="{{c.id}}">{{c.name}}</option>{% endfor %}</select></label>
 <label>Titre<input name="title" placeholder="Devoir n°2" required></label>
 <label>Type<select name="kind"><option>Devoir</option><option>Contrôle continu</option><option>Examen</option><option>Projet</option></select></label>
-<label>Date limite<input type="date" name="due_date"></label>
+<label>Date limite<input type="date" name="due_date" id="assessment-create-due-date"></label>
+<label>Heure limite (Abidjan, UTC+0)<input type="time" name="due_time" id="assessment-create-due-time" step="60"></label>
 <label>Coefficient de l'évaluation<input type="number" min="0.1" max="100" step="0.1" name="coefficient" value="1" required></label>
 <label>Documents joints (5 fichiers maximum, 3 Mo chacun)<input type="file" name="documents" multiple accept=".pdf,.docx,.png,.jpg,.jpeg"></label>
 <label class="full-row">Consignes détaillées<textarea name="description" rows="5" maxlength="10000" placeholder="Précisez les objectifs, les consignes et les modalités…"></textarea></label>
@@ -64,7 +65,7 @@
 <div class="assess-grid" id="assess-grid">
 {% for a in assessments %}
 <article class="assess-card" data-class-id="{{a.class_id}}" data-class-name="{{a.class_name}}" data-course-id="{{a.course_id}}" data-course-name="{{a.course_name}}">
-<div class="assess-card-top"><span class="tag">{{a.kind}}</span><time>{{a.due_date or 'Sans échéance'}}</time></div>
+<div class="assess-card-top"><span class="tag">{{a.kind}}</span><time>{{a.due_date ~ (' à ' ~ a.due_time if a.due_time else '') if a.due_date else 'Sans échéance'}}</time></div>
 <h3>{{a.title}}</h3>
 <p class="assess-context">{{a.class_name}} · {{a.course_name}} · Coeff. {{a.coefficient}}</p>
 {% if me.role=='etudiant' and scores.get(a.id) is not none %}<span class="tag success">✓ Note : {{scores[a.id]}} /20</span>{% endif %}
@@ -88,7 +89,7 @@
 <details class="assess-details"><summary>{{'Travail remis ✓' if mine else 'Déposer mon travail'}}</summary>
 <div class="assess-details-body">
 {% if mine %}<p class="assess-context">Remis le {{mine[0].created_at}} · <a href="{{url_for('assessment_submission_download',aid=a.id,student_id=me.id)}}">{{mine[0].filename}}</a></p>{% endif %}
-{% if a.due_date and a.due_date < today_ci %}<p class="assess-context">Date limite dépassée : remise clôturée.</p>
+{% if a.due_date and (a.due_date < today_ci or (a.due_date == today_ci and a.due_time and a.due_time <= now_ci[11:16])) %}<p class="assess-context">Date et heure limites dépassées : remise clôturée.</p>
 {% else %}<form action="{{url_for('assessment_submit',aid=a.id)}}" method="post" enctype="multipart/form-data" class="modern-form">
 <input type="hidden" name="csrf" value="{{csrf}}">
 <label>Fichier (15 Mo maximum)<input type="file" name="submission_file" required accept=".pdf,.docx,.doc,.odt,.txt,.html,.htm,.css,.py,.js,.json,.csv,.sql,.zip,.png,.jpg,.jpeg,.xlsx"></label>
@@ -111,6 +112,12 @@
 </div>
 <script>
 (()=>{
+const dueDate=document.getElementById('assessment-create-due-date');
+const dueTime=document.getElementById('assessment-create-due-time');
+if(dueDate&&dueTime){
+ const sync=()=>{dueTime.required=!!dueDate.value;dueDate.required=!!dueTime.value;};
+ dueDate.addEventListener('change',sync);dueTime.addEventListener('change',sync);sync();
+}
 const cards=[...document.querySelectorAll('.assess-card')];
 const classFilter=document.getElementById('assess-filter-class');
 const courseFilter=document.getElementById('assess-filter-course');
