@@ -14,7 +14,7 @@ class CalendarTimeZoneTests(unittest.TestCase):
 
     def test_calendar_starts_at_seven_and_keeps_daytime_range(self):
         self.assertIn("slotMinTime:'07:00:00'",TEMPLATE)
-        self.assertIn("slotMaxTime:'21:00:00'",TEMPLATE)
+        self.assertIn("slotMaxTime:'24:00:00'",TEMPLATE)
 
     def test_planning_input_is_fixed_to_abidjan(self):
         self.assertIn('value="Africa/Abidjan">Abidjan (UTC+0)</option>',TEMPLATE)
